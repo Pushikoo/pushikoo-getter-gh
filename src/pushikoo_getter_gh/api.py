@@ -12,12 +12,6 @@ class GitHubAPIClient:
     BASE_URL = "https://api.github.com"
     API_VERSION = "2022-11-28"
     TIMEOUT = httpx.Timeout(connect=5.0, read=20.0, write=10.0, pool=5.0)
-    RATE_LIMIT_HEADERS = {
-        "x-ratelimit-limit",
-        "x-ratelimit-remaining",
-        "x-ratelimit-reset",
-        "retry-after",
-    }
 
     def __init__(
         self,
@@ -65,7 +59,11 @@ class GitHubAPIClient:
         if status == 404:
             raise PluginError("not_found", "GitHub commit or repository was not found")
         if status in (403, 429):
-            rate_limited = bool(self.RATE_LIMIT_HEADERS.intersection(response.headers))
+            rate_limited = (
+                status == 429
+                or response.headers.get("retry-after") is not None
+                or response.headers.get("x-ratelimit-remaining", "").strip() == "0"
+            )
             raise PluginError(
                 "upstream_rate_limited" if rate_limited else "upstream_forbidden",
                 "GitHub API rate limit exceeded"

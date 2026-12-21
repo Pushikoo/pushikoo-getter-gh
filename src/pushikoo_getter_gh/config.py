@@ -1,24 +1,22 @@
-from pushikoo_interface import GetterConfig, GetterInstanceConfig
-from pydantic import Field
+from typing import Annotated
+
+from pydantic import BaseModel, Field
+
+Credential = Annotated[str, Field(json_schema_extra={"writeOnly": True})]
 
 
-class AdapterConfig(GetterConfig):
-    """GitHub adapter-level configuration."""
+class AdapterConfig(BaseModel):
+    """Plugin-level GitHub token aliases; values are secrets."""
 
-    auth: dict[str, str] = Field(
+    auth: dict[str, Credential] = Field(
         default_factory=lambda: {"default": ""},
-        description="GitHub API tokens. Key is the token name, value is the token.",
+        description="GitHub API tokens keyed by alias.",
     )
 
 
-class InstanceConfig(GetterInstanceConfig):
-    """Per-instance configuration for GitHub getter."""
+class InstanceConfig(BaseModel):
+    """Repository and token alias for a monitored instance."""
 
-    repo: str = Field(
-        default="",
-        description="Repository path, e.g. 'github/gitignore'",
-    )
+    repo: str = Field(default="", description="Repository path, e.g. owner/repo")
     commit: bool = Field(default=True, description="Enable commit monitoring")
-    auth: str = Field(
-        default="default", description="Token name to use from adapter config"
-    )
+    auth: str = Field(default="default", description="Token alias from plugin config")

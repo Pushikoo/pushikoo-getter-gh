@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime
 from importlib.metadata import version
-from typing import Annotated
 
 from pushikoo_sdk import (
     Author,
@@ -18,29 +17,9 @@ from pushikoo_sdk import (
 from pushikoo_sdk.context import CallContext
 from pushikoo_sdk.markdown import escape
 from pushikoo_sdk.plugin import FetchItem
-from pydantic import BaseModel, Field
 
 from .api import GitHubAPIClient
-
-Credential = Annotated[str, Field(json_schema_extra={"writeOnly": True})]
-
-
-class AdapterConfig(BaseModel):
-    """Plugin-level GitHub token aliases; values are secrets."""
-
-    auth: dict[str, Credential] = Field(
-        default_factory=lambda: {"default": ""},
-        description="GitHub API tokens keyed by alias.",
-    )
-
-
-class InstanceConfig(BaseModel):
-    """Repository and token alias for a monitored instance."""
-
-    repo: str = Field(default="", description="Repository path, e.g. owner/repo")
-    commit: bool = Field(default=True, description="Enable commit monitoring")
-    auth: str = Field(default="default", description="Token alias from plugin config")
-
+from .config import AdapterConfig, InstanceConfig
 
 type Context = CallContext[AdapterConfig, InstanceConfig]
 

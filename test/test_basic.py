@@ -4,6 +4,7 @@ from pushikoo_sdk import PluginError
 from pushikoo_sdk.testing import plugin_client
 
 from pushikoo_getter_gh.api import GitHubAPIClient
+from pushikoo_getter_gh.config import InstanceConfig
 from pushikoo_getter_gh.main import GithubGetter
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -139,15 +140,16 @@ async def test_http_404_is_gone(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("status", "headers", "retryable"),
+    ("status", "headers", "retryable", "code"),
     [
-        (403, {"X-RateLimit-Remaining": "0"}, True),
-        (429, {"Retry-After": "10"}, True),
-        (403, {}, False),
-        (500, {}, True),
+        (403, {"X-RateLimit-Remaining": "59"}, False, "upstream_forbidden"),
+        (403, {"X-RateLimit-Remaining": "0"}, True, "upstream_rate_limited"),
+        (403, {"Retry-After": "10"}, True, "upstream_rate_limited"),
+        (429, {}, True, "upstream_rate_limited"),
+        (500, {}, True, "upstream_server_error"),
     ],
 )
-async def test_http_status_retry_classification(status, headers, retryable):
+async def test_http_status_retry_classification(status, headers, retryable, code):
     async def respond(request):
         return httpx.Response(status, headers=headers, json={"message": "mock"})
 
@@ -155,6 +157,7 @@ async def test_http_status_retry_classification(status, headers, retryable):
     with pytest.raises(PluginError) as caught:
         await api.get_commit("owner/repo", SHA)
     assert caught.value.error.retryable is retryable
+    assert caught.value.error.code == code
 
 
 @pytest.mark.asyncio
@@ -171,6 +174,7 @@ async def test_timeout_is_retryable():
 
 def test_old_configuration_shapes_and_write_only_schema():
     plugin = GithubGetter()
+    assert plugin.instance_config_model is InstanceConfig
     plugin_config = {"auth": {"default": "legacy-token"}}
     instance_config = {
         "repo": "Kengxxiao/ArknightsGameData",
