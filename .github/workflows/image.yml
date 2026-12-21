@@ -26,6 +26,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: Pushikoo/pushikoo-sdk-python/.github/workflows/plugin-image.yml@v0.1.4
+    uses: Pushikoo/pushikoo-sdk-python/.github/workflows/plugin-image.yml@v0.1.5
     secrets:
       fixture: ${{ secrets.CONFORMANCE_FIXTURE || '{"instance_config":{"repo":"Pushikoo/pushikoo-getter-gh","commit":false,"auth":"default"},"ids":["e75d8705f2449c29c094dab8583005fa6870523a"]}' }}
