@@ -41,17 +41,7 @@ class GithubGetter(Getter):
 
     @staticmethod
     def _repo(ctx: Context) -> str:
-        repo = ctx.instance_config.repo.strip().strip("/")
-        if not repo:
-            raise PluginError(
-                "invalid_config", "A GitHub repository must be configured"
-            )
-        parts = repo.split("/")
-        if len(parts) != 2 or any(not part or part in {".", ".."} for part in parts):
-            raise PluginError(
-                "invalid_config", "Repository must use the owner/repo format"
-            )
-        return repo
+        return ctx.instance_config.repo
 
     async def list(self, ctx: Context) -> list[str]:
         if not ctx.instance_config.commit:
@@ -65,46 +55,59 @@ class GithubGetter(Getter):
         ]
 
     @staticmethod
-    def _message(repo: str, sha: str, data: dict) -> Message:
-        commit = data.get("commit")
+    def _detail(data: dict) -> tuple[datetime, str, str]:
+        commit = data.get("commit", {})
         if not isinstance(commit, dict):
             raise PluginError(
-                "upstream_invalid_response", "GitHub commit metadata is missing"
+                "upstream_invalid_response", "GitHub commit metadata is malformed"
             )
-        committer = commit.get("committer") or {}
-        author_data = commit.get("author") or {}
+        committer = commit.get("committer", {})
+        author_data = commit.get("author", {})
         if not isinstance(committer, dict) or not isinstance(author_data, dict):
             raise PluginError(
                 "upstream_invalid_response", "GitHub commit metadata is malformed"
             )
-        timestamp = committer.get("date") or author_data.get("date")
-        message = commit.get("message")
-        if not isinstance(message, str) or not isinstance(timestamp, str):
-            raise PluginError(
-                "upstream_invalid_response", "GitHub commit metadata is incomplete"
-            )
-        try:
-            ts = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
-        except ValueError:
-            raise PluginError(
-                "upstream_invalid_response", "GitHub commit timestamp is invalid"
-            ) from None
-        if ts.tzinfo is None:
-            ts = ts.replace(tzinfo=UTC)
 
-        api_author = data.get("author") or {}
-        login = api_author.get("login") if isinstance(api_author, dict) else None
-        name = author_data.get("name") if isinstance(author_data, dict) else None
-        if not name and isinstance(login, str):
-            name = login
-        author = Author(id=login, name=name) if login or name else None
+        timestamp = committer.get("date", "")
+        if timestamp:
+            if not isinstance(timestamp, str):
+                raise PluginError(
+                    "upstream_invalid_response", "GitHub commit timestamp is invalid"
+                )
+            try:
+                ts = datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%SZ").replace(
+                    tzinfo=UTC
+                )
+            except ValueError:
+                raise PluginError(
+                    "upstream_invalid_response", "GitHub commit timestamp is invalid"
+                ) from None
+        else:
+            ts = datetime.fromtimestamp(0, UTC)
+
+        author = author_data.get("name", "")
+        message = commit.get("message", "")
+        if not isinstance(author, str) or not isinstance(message, str):
+            raise PluginError(
+                "upstream_invalid_response", "GitHub commit metadata is malformed"
+            )
+        return ts, author, message
+
+    @staticmethod
+    def _message(
+        repo: str, commits: list[tuple[str, tuple[datetime, str, str]]]
+    ) -> Message:
+        shas = [sha for sha, _detail in commits]
+        timestamp, author_name, _message = commits[-1][1]
         return Message(
-            source_id=sha,
-            ts=ts,
-            title=f"GitHub repository {repo} has a new commit",
-            author=author,
-            urls=[f"https://github.com/{repo}/commit/{sha}"],
-            body=escape(message),
+            source_id=shas[0],
+            ts=timestamp,
+            title=f"Github仓库{repo}产生了新的提交",
+            author=Author(name=author_name),
+            urls=[f"https://github.com/{repo}/commit/{sha}" for sha in shas],
+            body=escape("\n".join(detail[2] for _sha, detail in commits)).replace(
+                "\n", "\\\n"
+            ),
         )
 
     async def fetch(self, ctx: Context, ids: list[str]) -> list[FetchItem]:
@@ -112,18 +115,41 @@ class GithubGetter(Getter):
         api = self._api(ctx)
         semaphore = asyncio.Semaphore(10)
 
-        async def fetch_one(sha: str) -> FetchItem:
+        async def fetch_one(
+            sha: str,
+        ) -> tuple[str, tuple[datetime, str, str]] | FetchItem:
             async with semaphore:
                 try:
                     data = await api.get_commit(repo, sha)
-                    message = self._message(repo, sha, data)
+                    detail = self._detail(data)
                 except PluginError as exc:
                     if exc.error.code == "not_found":
                         return Gone(id=sha)
                     return FetchError(id=sha, error=exc.error)
-                return Fetched(id=sha, covers=[sha], message=message)
+                return sha, detail
 
-        return list(await asyncio.gather(*(fetch_one(sha) for sha in ids)))
+        fetched = list(await asyncio.gather(*(fetch_one(sha) for sha in ids)))
+        commits = [item for item in fetched if isinstance(item, tuple)]
+        aggregate = (
+            Fetched(
+                id=commits[0][0],
+                covers=[sha for sha, _detail in commits],
+                message=self._message(repo, commits),
+            )
+            if commits
+            else None
+        )
+
+        results: list[FetchItem] = []
+        aggregate_added = False
+        for item in fetched:
+            if isinstance(item, tuple):
+                if not aggregate_added and aggregate is not None:
+                    results.append(aggregate)
+                    aggregate_added = True
+            else:
+                results.append(item)
+        return results
 
 
 app = create_app(GithubGetter())

@@ -1,0 +1,125 @@
+{
+  "repo": "Kengxxiao/ArknightsGameData",
+  "cases": [
+    {
+      "old_message_id": "6b00340c9fbc423a81dd19e13192a330",
+      "ids": [
+        "c9e02612fd2129653135c27b6e4409440caf14cf"
+      ],
+      "responses": [
+        {
+          "sha": "c9e02612fd2129653135c27b6e4409440caf14cf",
+          "commit": {
+            "message": "[CN UPDATE] Client:2.8.01 Data:26-12-16-16-43-14-34448931",
+            "author": {
+              "name": "Vulpisfoglia_BOT_rev20250407",
+              "date": "2026-12-17T10:01:22Z"
+            },
+            "committer": {
+              "date": "2026-12-17T10:01:22Z"
+            }
+          }
+        }
+      ],
+      "legacy": {
+        "title": "Github仓库Kengxxiao/ArknightsGameData产生了新的提交",
+        "body": "[CN UPDATE] Client:2.8.01 Data:26-12-16-16-43-14-34448931",
+        "author": "Vulpisfoglia_BOT_rev20250407",
+        "ts": "2026-12-17T10:01:22Z",
+        "urls": [
+          "https://github.com/Kengxxiao/ArknightsGameData/commit/c9e02612fd2129653135c27b6e4409440caf14cf"
+        ]
+      }
+    },
+    {
+      "old_message_id": "3358b941320043a08a4db74ddc146a5f",
+      "ids": [
+        "63c7cec73c3858d0ae913f85cc89af3cef4d744f",
+        "c30b999d22c55b46a39afcf80f5c78e0c13e82e8"
+      ],
+      "responses": [
+        {
+          "sha": "63c7cec73c3858d0ae913f85cc89af3cef4d744f",
+          "commit": {
+            "message": "Merge pull request #37 from StarHeartHunt/patch-1\n\nci: cleanup unused push",
+            "author": {
+              "name": "Kengxxiao",
+              "date": "2026-11-01T02:17:15Z"
+            },
+            "committer": {
+              "date": "2026-11-01T02:17:15Z"
+            }
+          }
+        },
+        {
+          "sha": "c30b999d22c55b46a39afcf80f5c78e0c13e82e8",
+          "commit": {
+            "message": "ci: cleanup unused push\n\nRemoved unnecessary steps for pushing and dispatching.",
+            "author": {
+              "name": "StarHeart",
+              "date": "2026-11-01T02:15:45Z"
+            },
+            "committer": {
+              "date": "2026-11-01T02:15:45Z"
+            }
+          }
+        }
+      ],
+      "legacy": {
+        "title": "Github仓库Kengxxiao/ArknightsGameData产生了新的提交",
+        "body": "Merge pull request #37 from StarHeartHunt/patch-1\n\nci: cleanup unused push\nci: cleanup unused push\n\nRemoved unnecessary steps for pushing and dispatching.",
+        "author": "StarHeart",
+        "ts": "2026-11-01T02:15:45Z",
+        "urls": [
+          "https://github.com/Kengxxiao/ArknightsGameData/commit/63c7cec73c3858d0ae913f85cc89af3cef4d744f",
+          "https://github.com/Kengxxiao/ArknightsGameData/commit/c30b999d22c55b46a39afcf80f5c78e0c13e82e8"
+        ]
+      }
+    },
+    {
+      "old_message_id": "e7c3359c7c7d41a181a86724e564e676",
+      "ids": [
+        "54e8fbd3bcca0d2df9061b67e094916b896de163",
+        "45060f2ec033c2296ec22b35f16c88dc98aa45ef"
+      ],
+      "responses": [
+        {
+          "sha": "54e8fbd3bcca0d2df9061b67e094916b896de163",
+          "commit": {
+            "message": "[CN UPDATE] Client:2.7.31 Data:26-05-06-13-49-26_836197 (PR)\n\nci: add Ptilopsis Bot dispatch to workflow",
+            "author": {
+              "name": "Kengxxiao",
+              "date": "2026-05-10T06:45:21Z"
+            },
+            "committer": {
+              "date": "2026-05-10T06:45:21Z"
+            }
+          }
+        },
+        {
+          "sha": "45060f2ec033c2296ec22b35f16c88dc98aa45ef",
+          "commit": {
+            "message": "ci: add Ptilopsis Bot dispatch to workflow\n\nAdded a dispatch step to trigger the Ptilopsis Bot workflow.",
+            "author": {
+              "name": "StarHeart",
+              "date": "2026-05-10T02:16:03Z"
+            },
+            "committer": {
+              "date": "2026-05-10T02:16:03Z"
+            }
+          }
+        }
+      ],
+      "legacy": {
+        "title": "Github仓库Kengxxiao/ArknightsGameData产生了新的提交",
+        "body": "[CN UPDATE] Client:2.7.31 Data:26-05-06-13-49-26_836197 (PR)\n\nci: add Ptilopsis Bot dispatch to workflow\nci: add Ptilopsis Bot dispatch to workflow\n\nAdded a dispatch step to trigger the Ptilopsis Bot workflow.",
+        "author": "StarHeart",
+        "ts": "2026-05-10T02:16:03Z",
+        "urls": [
+          "https://github.com/Kengxxiao/ArknightsGameData/commit/54e8fbd3bcca0d2df9061b67e094916b896de163",
+          "https://github.com/Kengxxiao/ArknightsGameData/commit/45060f2ec033c2296ec22b35f16c88dc98aa45ef"
+        ]
+      }
+    }
+  ]
+}

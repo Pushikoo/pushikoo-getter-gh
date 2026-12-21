@@ -1,6 +1,10 @@
+import json
+from pathlib import Path
+
 import httpx
 import pytest
-from pushikoo_sdk import PluginError
+from pushikoo_sdk import Message, PluginError
+from pushikoo_sdk.markdown import Image, Text, format_message, split_images
 from pushikoo_sdk.testing import plugin_client
 
 from pushikoo_getter_gh.api import GitHubAPIClient
@@ -17,6 +21,11 @@ COMMIT = {
     },
     "author": {"login": "ada"},
 }
+GOLDEN = json.loads(
+    (Path(__file__).parent / "fixtures" / "github_parity.json").read_text(
+        encoding="utf-8"
+    )
+)
 
 
 class StubAPI:
@@ -73,10 +82,10 @@ async def test_cold_fetch_list_message_and_context(monkeypatch):
         assert result["covers"] == [SHA]
         message = result["message"]
         assert message["source_id"] == SHA
-        assert message["title"] == "GitHub repository owner/repo has a new commit"
-        assert message["body"] == r"Fix \*literal\* text" + "\n\nRefs \\#12"
+        assert message["title"] == "Github仓库owner/repo产生了新的提交"
+        assert message["body"] == (r"Fix \*literal\* text" + "\\\n\\\n" + r"Refs \#12")
         assert message["urls"] == [f"https://github.com/owner/repo/commit/{SHA}"]
-        assert message["author"] == {"id": "ada", "name": "Ada Lovelace"}
+        assert message["author"] == {"id": None, "name": "Ada Lovelace"}
         assert message["ts"] == "2026-12-20T10:31:00Z"
         assert clients[0].token == "test-token"
         assert clients[0].proxy == "http://proxy.example:8080"
@@ -87,6 +96,77 @@ async def test_cold_fetch_list_message_and_context(monkeypatch):
         )
         assert listed.status_code == 200
         assert listed.json() == [SHA]
+
+
+@pytest.mark.asyncio
+async def test_fetch_aggregates_in_input_order_and_uses_last_metadata(monkeypatch):
+    first = "1111111111111111111111111111111111111111"
+    second = "2222222222222222222222222222222222222222"
+    responses = {
+        first: {
+            "sha": first,
+            "commit": {
+                "message": "First #message",
+                "author": {"name": "First Author"},
+                "committer": {"date": "2026-12-21T12:00:00Z"},
+            },
+            "author": {"login": "first-login"},
+        },
+        second: {
+            "sha": second,
+            "commit": {
+                "message": "Second *message*",
+                "author": {"name": "Last Author"},
+                "committer": {"date": "2026-12-20T10:31:00Z"},
+            },
+            "author": {"login": "last-login"},
+        },
+    }
+
+    class AggregateAPI(StubAPI):
+        async def get_commit(self, repo, sha):
+            assert repo == "owner/repo"
+            return responses[sha]
+
+    monkeypatch.setattr(GithubGetter, "_api", lambda self, ctx: AggregateAPI())
+    async with plugin_client(GithubGetter()) as test:
+        response = await test.call(
+            "/getter/fetch",
+            context={"instance_config": {"repo": "owner/repo"}},
+            ids=[first, second],
+        )
+
+    assert response.status_code == 200
+    assert len(response.json()["results"]) == 1
+    result = response.json()["results"][0]
+    assert result["id"] == first
+    assert result["covers"] == [first, second]
+    message = result["message"]
+    assert message["source_id"] == first
+    assert message["body"] == (r"First \#message" + "\\\n" + r"Second \*message\*")
+    assert message["author"] == {"id": None, "name": "Last Author"}
+    assert message["ts"] == "2026-12-20T10:31:00Z"
+    assert message["urls"] == [
+        f"https://github.com/owner/repo/commit/{first}",
+        f"https://github.com/owner/repo/commit/{second}",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_fetch_keeps_per_id_errors_outside_successful_aggregate(monkeypatch):
+    monkeypatch.setattr(GithubGetter, "_api", lambda self, ctx: StubAPI())
+    async with plugin_client(GithubGetter()) as test:
+        response = await test.call(
+            "/getter/fetch",
+            context={"instance_config": {"repo": "owner/repo"}},
+            ids=[SHA, "gone", "other"],
+        )
+
+    results = response.json()["results"]
+    assert [item["status"] for item in results] == ["message", "gone"]
+    assert results[0]["id"] == SHA
+    assert results[0]["covers"] == [SHA, "other"]
+    assert results[1] == {"id": "gone", "status": "gone"}
 
 
 @pytest.mark.asyncio
@@ -107,18 +187,105 @@ async def test_fetch_returns_gone_and_per_id_errors(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_list_disabled_and_config_error(monkeypatch):
-    monkeypatch.setattr(GithubGetter, "_api", lambda self, ctx: StubAPI())
+async def test_list_disabled_and_repo_value_is_not_normalized(monkeypatch):
+    seen_repos = []
+
+    class RepoAPI(StubAPI):
+        async def get_commits(self, repo, *, per_page=30):
+            seen_repos.append(repo)
+            return []
+
+    monkeypatch.setattr(GithubGetter, "_api", lambda self, ctx: RepoAPI())
     async with plugin_client(GithubGetter()) as test:
         disabled = await test.call(
             "/getter/list",
             context={"instance_config": {"repo": "owner/repo", "commit": False}},
         )
-        invalid = await test.call("/getter/list")
+        verbatim = await test.call(
+            "/getter/list",
+            context={"instance_config": {"repo": " /owner/repo/ "}},
+        )
     assert disabled.status_code == 200
     assert disabled.json() == []
-    assert invalid.status_code == 400
-    assert invalid.json()["code"] == "invalid_config"
+    assert verbatim.status_code == 200
+    assert verbatim.json() == []
+    assert seen_repos == [" /owner/repo/ "]
+
+
+@pytest.mark.asyncio
+async def test_missing_committer_date_uses_epoch_without_author_date_fallback(
+    monkeypatch,
+):
+    class MissingFieldsAPI(StubAPI):
+        async def get_commit(self, repo, sha):
+            return {
+                "sha": sha,
+                "commit": {
+                    "author": {
+                        "name": "Legacy Author",
+                        "date": "2026-12-20T10:30:00Z",
+                    }
+                },
+            }
+
+    monkeypatch.setattr(GithubGetter, "_api", lambda self, ctx: MissingFieldsAPI())
+    async with plugin_client(GithubGetter()) as test:
+        response = await test.call(
+            "/getter/fetch",
+            context={"instance_config": {"repo": "owner/repo"}},
+            ids=[SHA],
+        )
+
+    message = response.json()["results"][0]["message"]
+    assert message["ts"] == "1970-01-01T00:00:00Z"
+    assert message["author"] == {"id": None, "name": "Legacy Author"}
+    assert message["body"] == ""
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "case",
+    GOLDEN["cases"],
+    ids=[case["old_message_id"] for case in GOLDEN["cases"]],
+)
+async def test_legacy_golden_messages(case, monkeypatch):
+    responses = {item["sha"]: item for item in case["responses"]}
+
+    class GoldenAPI(StubAPI):
+        async def get_commit(self, repo, sha):
+            assert repo == GOLDEN["repo"]
+            return responses[sha]
+
+    monkeypatch.setattr(GithubGetter, "_api", lambda self, ctx: GoldenAPI())
+    async with plugin_client(GithubGetter()) as test:
+        response = await test.call(
+            "/getter/fetch",
+            context={"instance_config": {"repo": GOLDEN["repo"]}},
+            ids=case["ids"],
+        )
+
+    assert response.status_code == 200
+    assert len(response.json()["results"]) == 1
+    result = response.json()["results"][0]
+    legacy = case["legacy"]
+    assert result["id"] == case["ids"][0]
+    assert result["covers"] == case["ids"]
+
+    payload = result["message"]
+    assert payload["source_id"] == case["ids"][0]
+    assert payload["title"] == legacy["title"]
+    assert payload["author"] == {"id": None, "name": legacy["author"]}
+    assert payload["ts"] == legacy["ts"]
+    assert payload["urls"] == legacy["urls"]
+
+    message = Message.model_validate(payload)
+    body_only = format_message(message, header=lambda _message: "", footer=lambda _: "")
+    parts = split_images(body_only)
+    assert all(isinstance(part, Text) for part in parts)
+    assert not any(isinstance(part, Image) for part in parts)
+    assert (
+        "".join(part.text for part in parts if isinstance(part, Text)) == legacy["body"]
+    )
 
 
 @pytest.mark.asyncio

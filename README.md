@@ -37,7 +37,7 @@ PUSHIKOO_JOIN_SECRET=local-secret \
 uv run uvicorn pushikoo_getter_gh.main:app --host 0.0.0.0 --port 8001
 ```
 
-所有 GitHub 请求均设置独立连接和读取超时，并使用调用上下文提供的 HTTPS/HTTP 代理。`fetch` 不依赖 `list` 缓存，直接按 commit SHA 调 GitHub API。删除的 commit 返回 `gone`；网络超时、带 rate-limit 头的限流响应及 5xx 返回可重试错误。commit 正文按 Markdown 原文转义，链接、作者和时间分别放在 `urls`、`author` 和 `ts` 元数据中。
+所有 GitHub 请求均设置独立连接和读取超时，并使用调用上下文提供的 HTTPS/HTTP 代理。`fetch` 不依赖 `list` 缓存，直接按 commit SHA 调 GitHub API。删除的 commit 返回 `gone`；网络超时、带 rate-limit 头的限流响应及 5xx 返回可重试错误。同一次 `fetch` 成功取得的 commit 会按传入顺序合并为一条消息：第一个 SHA 是主 ID，`covers` 包含全部成功 SHA，正文和原文链接逐条连接，作者和时间取最后一条 commit。标题固定为旧版的 `Github仓库{repo}产生了新的提交`，commit 正文按 Markdown 原文转义。
 
 ## 开发验证
 
