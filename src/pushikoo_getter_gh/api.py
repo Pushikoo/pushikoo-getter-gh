@@ -1,18 +1,36 @@
-import requests
-from loguru import logger
+from __future__ import annotations
+
+from urllib.parse import quote
+
+import httpx
+from pushikoo_sdk import PluginError
 
 
 class GitHubAPIClient:
-    """GitHub API client for fetching commits."""
+    """Small async GitHub REST client with bounded connect/read times."""
 
     BASE_URL = "https://api.github.com"
     API_VERSION = "2022-11-28"
+    TIMEOUT = httpx.Timeout(connect=5.0, read=20.0, write=10.0, pool=5.0)
+    RATE_LIMIT_HEADERS = {
+        "x-ratelimit-limit",
+        "x-ratelimit-remaining",
+        "x-ratelimit-reset",
+        "retry-after",
+    }
 
-    def __init__(self, token: str | None = None, proxies: dict | None = None) -> None:
-        self.token = token
-        self.proxies = proxies or {}
+    def __init__(
+        self,
+        token: str | None = None,
+        proxy: str | None = None,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.token = token or None
+        self.proxy = proxy
+        self.transport = transport
 
-    def _get_headers(self) -> dict[str, str]:
+    def _headers(self) -> dict[str, str]:
         headers = {
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": self.API_VERSION,
@@ -21,34 +39,76 @@ class GitHubAPIClient:
             headers["Authorization"] = f"Bearer {self.token}"
         return headers
 
-    def get_commits(self, repo: str, per_page: int = 30) -> list[dict]:
-        """Fetch commits from a GitHub repository.
+    async def _get(self, path: str, *, params: dict | None = None) -> object:
+        try:
+            async with httpx.AsyncClient(
+                base_url=self.BASE_URL,
+                headers=self._headers(),
+                timeout=self.TIMEOUT,
+                proxy=self.proxy,
+                trust_env=False,
+                transport=self.transport,
+            ) as client:
+                response = await client.get(path, params=params)
+        except httpx.TimeoutException:
+            raise PluginError(
+                "upstream_timeout", "GitHub API request timed out", retryable=True
+            ) from None
+        except httpx.TransportError:
+            raise PluginError(
+                "upstream_unavailable",
+                "GitHub API could not be reached",
+                retryable=True,
+            ) from None
 
-        Args:
-            repo: Repository path (e.g., 'owner/repo')
-            per_page: Number of commits to fetch (default 30)
+        status = response.status_code
+        if status == 404:
+            raise PluginError("not_found", "GitHub commit or repository was not found")
+        if status in (403, 429):
+            rate_limited = bool(self.RATE_LIMIT_HEADERS.intersection(response.headers))
+            raise PluginError(
+                "upstream_rate_limited" if rate_limited else "upstream_forbidden",
+                "GitHub API rate limit exceeded"
+                if rate_limited
+                else f"GitHub API returned HTTP {status}",
+                retryable=rate_limited,
+            )
+        if 500 <= status <= 599:
+            raise PluginError(
+                "upstream_server_error",
+                f"GitHub API returned HTTP {status}",
+                retryable=True,
+            )
+        if status != 200:
+            raise PluginError(
+                "upstream_http_error", f"GitHub API returned HTTP {status}"
+            )
+        try:
+            return response.json()
+        except ValueError:
+            raise PluginError(
+                "upstream_invalid_response", "GitHub API returned invalid JSON"
+            ) from None
 
-        Returns:
-            List of commit objects from GitHub API
-
-        Raises:
-            Exception: If API request fails
-        """
-        url = f"{self.BASE_URL}/repos/{repo}/commits"
-        params = {"per_page": per_page}
-
-        logger.debug(f"Fetching commits from {repo}")
-        response = requests.get(
-            url,
-            headers=self._get_headers(),
-            params=params,
-            proxies=self.proxies,
+    async def get_commits(self, repo: str, *, per_page: int = 30) -> list[dict]:
+        data = await self._get(
+            f"/repos/{quote(repo, safe='/')}/commits", params={"per_page": per_page}
         )
+        if not isinstance(data, list) or any(
+            not isinstance(item, dict) for item in data
+        ):
+            raise PluginError(
+                "upstream_invalid_response",
+                "GitHub API returned an invalid commit list",
+            )
+        return data
 
-        if response.ok:
-            commits = response.json()
-            logger.debug(f"Fetched {len(commits)} commits from {repo}")
-            return commits
-        else:
-            logger.error(f"Failed to fetch commits from {repo}: {response.text}")
-            raise Exception(f"GitHub API error: {response.status_code} - {response.text}")
+    async def get_commit(self, repo: str, sha: str) -> dict:
+        data = await self._get(
+            f"/repos/{quote(repo, safe='/')}/commits/{quote(sha, safe='')}"
+        )
+        if not isinstance(data, dict):
+            raise PluginError(
+                "upstream_invalid_response", "GitHub API returned an invalid commit"
+            )
+        return data

@@ -1,0 +1,31 @@
+name: Plugin image
+on:
+  push:
+    branches: [rewrite]
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: '0.13.8'
+      - run: |
+          uv sync --locked
+          uv run --locked ruff check
+          uv run --locked ruff format --check
+          uv run --locked pytest -q
+  image:
+    needs: test
+    permissions:
+      contents: read
+      packages: write
+    uses: Pushikoo/pushikoo-sdk-python/.github/workflows/plugin-image.yml@v0.1.1
+    secrets:
+      fixture: ${{ secrets.CONFORMANCE_FIXTURE || '{"instance_config":{"repo":"Pushikoo/pushikoo-getter-gh","commit":false,"auth":"default"},"ids":["e75d8705f2449c29c094dab8583005fa6870523a"]}' }}

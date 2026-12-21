@@ -3,38 +3,41 @@ requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
 
 [project]
+name = "pushikoo-getter-gh"
 authors = [{ name = "Pushikoo" }]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Operating System :: OS Independent",
 ]
 dependencies = [
-  "pushikoo-interface>=0.2.0",
-  "requests",
-  "loguru",
-  "python-dateutil",
+  "pushikoo-sdk[server]>=0.1.1,<0.2",
+  "pydantic>=2.11,<3",
 ]
-description = "GitHub getter adapter for Pushikoo."
-name = "pushikoo-getter-gh"
+description = "GitHub commit getter plugin for Pushikoo HTTP protocol."
 readme = "README.md"
-requires-python = ">=3.10"
-dynamic = ['version']
+requires-python = ">=3.12"
+dynamic = ["version"]
 
-[project.optional-dependencies]
-dev = ["ruff", "pytest", "python-dotenv"]
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=1", "ruff>=0.12"]
 
 [project.urls]
-"Homepage" = "https://github.com/Pushikoo/pushikoo-getter-gh"
+Homepage = "https://github.com/Pushikoo/pushikoo-getter-gh"
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["test"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 
-[tool.hatch.build.targets.sdist]
-exclude = ["/.github", "/.vscode", "/uv.lock", "/.gitignore"]
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "ASYNC"]
 
 [tool.hatch.version]
 source = "vcs"
 
-[project.entry-points."pushikoo.adapter"]
-github = "pushikoo_getter_gh:GithubGetter"
+[tool.hatch.version.raw-options]
+git_describe_command = "git describe --dirty --tags --long --match v[0-9]*"
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/.github", "/.vscode", "/uv.lock", "/.gitignore"]
