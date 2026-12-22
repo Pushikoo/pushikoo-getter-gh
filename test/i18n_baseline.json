@@ -1,0 +1,43 @@
+{
+  "instance": {
+    "description": "Repository and token alias for a monitored instance.",
+    "properties": {
+      "auth": {
+        "default": "default",
+        "description": "Token alias from plugin config",
+        "title": "Auth",
+        "type": "string"
+      },
+      "commit": {
+        "default": true,
+        "description": "Enable commit monitoring",
+        "title": "Commit",
+        "type": "boolean"
+      },
+      "repo": {
+        "default": "",
+        "description": "Repository path, e.g. owner/repo",
+        "title": "Repo",
+        "type": "string"
+      }
+    },
+    "title": "InstanceConfig",
+    "type": "object"
+  },
+  "plugin": {
+    "description": "Plugin-level GitHub token aliases; values are secrets.",
+    "properties": {
+      "auth": {
+        "additionalProperties": {
+          "type": "string",
+          "writeOnly": true
+        },
+        "description": "GitHub API tokens keyed by alias.",
+        "title": "Auth",
+        "type": "object"
+      }
+    },
+    "title": "AdapterConfig",
+    "type": "object"
+  }
+}
