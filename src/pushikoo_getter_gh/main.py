@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import UTC, datetime
 from importlib.metadata import version
 
@@ -22,6 +23,9 @@ from .api import GitHubAPIClient
 from .config import AdapterConfig, InstanceConfig
 
 type Context = CallContext[AdapterConfig, InstanceConfig]
+
+logger = logging.getLogger(__name__)
+UNKNOWN_TIME = "发布时间未知"
 
 
 class GithubGetter(Getter):
@@ -55,7 +59,7 @@ class GithubGetter(Getter):
         ]
 
     @staticmethod
-    def _detail(data: dict) -> tuple[datetime, str, str]:
+    def _detail(data: dict) -> tuple[datetime | None, str, str]:
         commit = data.get("commit", {})
         if not isinstance(commit, dict):
             raise PluginError(
@@ -72,26 +76,16 @@ class GithubGetter(Getter):
                 retryable=True,
             )
 
-        timestamp = committer.get("date", "")
-        if timestamp:
-            if not isinstance(timestamp, str):
-                raise PluginError(
-                    "upstream_invalid_response",
-                    "GitHub commit timestamp is invalid",
-                    retryable=True,
-                )
-            try:
-                ts = datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%SZ").replace(
-                    tzinfo=UTC
-                )
-            except ValueError:
-                raise PluginError(
-                    "upstream_invalid_response",
-                    "GitHub commit timestamp is invalid",
-                    retryable=True,
-                ) from None
-        else:
-            ts = datetime.fromtimestamp(0, UTC)
+        # None means unknown; the message then uses the time of fetching.
+        ts = None
+        timestamp = committer.get("date")
+        try:
+            ts = datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+        except (TypeError, ValueError):
+            logger.warning(
+                "GitHub 提交 %s 的提交时间缺失或格式异常，改用抓取时间。",
+                data.get("sha"),
+            )
 
         author = author_data.get("name", "")
         message = commit.get("message", "")
@@ -105,17 +99,18 @@ class GithubGetter(Getter):
 
     @staticmethod
     def _message(
-        repo: str, commits: list[tuple[str, tuple[datetime, str, str]]]
+        repo: str, commits: list[tuple[str, tuple[datetime | None, str, str]]]
     ) -> Message:
         shas = [sha for sha, _detail in commits]
         timestamp, author_name, _message = commits[-1][1]
         return Message(
             source_id=shas[0],
-            ts=timestamp,
+            ts=timestamp or datetime.now(UTC),
             title=f"Github仓库{repo}产生了新的提交",
             author=Author(name=author_name),
             urls=[f"https://github.com/{repo}/commit/{sha}" for sha in shas],
             body=escape("\n".join(detail[2] for _sha, detail in commits)),
+            details=[] if timestamp else [UNKNOWN_TIME],
         )
 
     async def fetch(self, ctx: Context, ids: list[str]) -> list[FetchItem]:
@@ -125,7 +120,7 @@ class GithubGetter(Getter):
 
         async def fetch_one(
             sha: str,
-        ) -> tuple[str, tuple[datetime, str, str]] | FetchItem:
+        ) -> tuple[str, tuple[datetime | None, str, str]] | FetchItem:
             async with semaphore:
                 try:
                     data = await api.get_commit(repo, sha)

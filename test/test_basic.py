@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -213,8 +214,8 @@ async def test_list_disabled_and_repo_value_is_not_normalized(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_missing_committer_date_uses_epoch_without_author_date_fallback(
-    monkeypatch,
+async def test_missing_committer_date_uses_fetch_time_without_author_date_fallback(
+    monkeypatch, caplog
 ):
     class MissingFieldsAPI(StubAPI):
         async def get_commit(self, repo, sha):
@@ -229,17 +230,48 @@ async def test_missing_committer_date_uses_epoch_without_author_date_fallback(
             }
 
     monkeypatch.setattr(GithubGetter, "_api", lambda self, ctx: MissingFieldsAPI())
+    before = datetime.now(UTC)
     async with plugin_client(GithubGetter()) as test:
         response = await test.call(
             "/getter/fetch",
             context={"instance_config": {"repo": "owner/repo"}},
             ids=[SHA],
         )
+    after = datetime.now(UTC)
 
     message = response.json()["results"][0]["message"]
-    assert message["ts"] == "1970-01-01T00:00:00Z"
+    # Within the host's article_max_days window, instead of the 1970 epoch.
+    assert before <= datetime.fromisoformat(message["ts"]) <= after
+    assert message["details"] == ["发布时间未知"]
     assert message["author"] == {"id": None, "name": "Legacy Author"}
     assert message["body"] == ""
+    assert SHA in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("date", ["", None, 1766226660, "2026-12-20 10:31:00"])
+async def test_invalid_committer_date_uses_fetch_time(monkeypatch, caplog, date):
+    class InvalidDateAPI(StubAPI):
+        async def get_commit(self, repo, sha):
+            commit = {**COMMIT["commit"], "committer": {"date": date}}
+            return {**COMMIT, "sha": sha, "commit": commit}
+
+    monkeypatch.setattr(GithubGetter, "_api", lambda self, ctx: InvalidDateAPI())
+    before = datetime.now(UTC)
+    async with plugin_client(GithubGetter()) as test:
+        response = await test.call(
+            "/getter/fetch",
+            context={"instance_config": {"repo": "owner/repo"}},
+            ids=[SHA],
+        )
+    after = datetime.now(UTC)
+
+    result = response.json()["results"][0]
+    assert result["status"] == "message"
+    message = result["message"]
+    assert before <= datetime.fromisoformat(message["ts"]) <= after
+    assert message["details"] == ["发布时间未知"]
+    assert SHA in caplog.text and "literal" not in caplog.text
 
 
 @pytest.mark.asyncio
@@ -276,6 +308,7 @@ async def test_legacy_golden_messages(case, monkeypatch):
     assert payload["title"] == legacy["title"]
     assert payload["author"] == {"id": None, "name": legacy["author"]}
     assert payload["ts"] == legacy["ts"]
+    assert payload["details"] == []
     assert payload["urls"] == legacy["urls"]
 
     message = Message.model_validate(payload)

@@ -13,7 +13,7 @@
 
 ## Messages
 
-All commits fetched in one call form one message. The body contains the commit messages, followed by a link for each commit. Author and time are those of the last commit in the list.
+All commits fetched in one call form one message. The body contains the commit messages, followed by a link for each commit. Author and time are those of the last commit in the list. If its commit time is missing or cannot be parsed, the message uses the time of fetching and its metadata reads `发布时间未知` (publication time unknown).
 
 A missing commit returns `gone`. Timeouts, rate limits, HTTP 5xx and malformed responses are retryable.
 
