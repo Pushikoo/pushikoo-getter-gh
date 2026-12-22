@@ -1,48 +1,46 @@
 # pushikoo-getter-gh
 
-Pushikoo HTTP 架构的 GitHub commit getter。插件名与包名一致：`pushikoo-getter-gh`。
+[Pushikoo](https://github.com/Pushikoo/Pushikoo) getter for commits of a GitHub repository.
 
-## 配置
+## Configuration
 
-插件级配置保留旧结构：
+| Scope | Field | Default | Meaning |
+|---|---|---|---|
+| Plugin | `auth` | `{"default": ""}` | Map from a name to a GitHub token |
+| Instance | `repo` | `""` | `owner/repo` |
+| Instance | `commit` | `true` | List commits. If disabled, the instance lists nothing |
+| Instance | `auth` | `"default"` | Name of the token. An empty or missing token uses the anonymous API with its lower rate limit |
 
-| 字段 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `auth` | `dict[str, str]` | `{"default": ""}` | token 别名到 GitHub token 的映射；值是 write-only 密钥 |
+## Messages
 
-实例级配置也保持旧字段名与默认值：
+All commits fetched in one call form one message. The body contains the commit messages, followed by a link for each commit. Author and time are those of the last commit in the list.
 
-| 字段 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `repo` | `str` | `""` | GitHub 仓库，格式为 `owner/repo` |
-| `commit` | `bool` | `true` | 是否列出 commit |
-| `auth` | `str` | `"default"` | 从插件级 `auth` 选择 token 别名；不存在或为空时使用匿名 API |
+A missing commit returns `gone`. Timeouts, rate limits, HTTP 5xx and malformed responses are retryable.
 
-例如，实例 `ArknightsGameData` 可继续使用 `repo`、`commit`、`auth`，插件级 token 仍配置在 `auth` 字典中。Schema 不要求迁移旧键名。
+## Deployment
 
-## 镜像与运行
+Add the service to the Compose project of the [Pushikoo](https://github.com/Pushikoo/Pushikoo) host:
 
-- GHCR：[`ghcr.io/pushikoo/pushikoo-getter-gh:rewrite`](https://ghcr.io/pushikoo/pushikoo-getter-gh:rewrite)
-- 容器基于 `ghcr.io/pushikoo/plugin-base:py3.12`，服务监听 `8000`。
-- 需要注入 `PUSHIKOO_URL`、`PUSHIKOO_PLUGIN_URL`、`PUSHIKOO_JOIN_SECRET`。
-- 插件不保存持久状态，不需要挂载数据卷。
+```yaml
+services:
+  github:
+    image: ghcr.io/pushikoo/pushikoo-getter-gh:<version>
+    restart: unless-stopped
+    environment:
+      PUSHIKOO_URL: http://pushikoo:8000
+      PUSHIKOO_PLUGIN_URL: http://github:8000
+      PUSHIKOO_JOIN_SECRET: ${PUSHIKOO_JOIN_SECRET}
+```
 
-本地启动示例：
+`PUSHIKOO_JOIN_SECRET` is the registration secret of the host. The plugin registers itself; do not publish its port. The plugin keeps no state and needs no volume.
+
+## Development
 
 ```sh
 uv sync --locked
-PUSHIKOO_URL=http://127.0.0.1:8000 \
-PUSHIKOO_PLUGIN_URL=http://127.0.0.1:8001 \
-PUSHIKOO_JOIN_SECRET=local-secret \
-uv run uvicorn pushikoo_getter_gh.main:app --host 0.0.0.0 --port 8001
+uv run ruff check && uv run ruff format --check
+uv run pytest -q
+docker build -t pushikoo-getter-gh:local .
 ```
 
-所有 GitHub 请求均设置独立连接和读取超时，并使用调用上下文提供的 HTTPS/HTTP 代理。`fetch` 不依赖 `list` 缓存，直接按 commit SHA 调 GitHub API。删除的 commit 返回 `gone`；网络超时、带 rate-limit 头的限流响应及 5xx 返回可重试错误。同一次 `fetch` 成功取得的 commit 会按传入顺序合并为一条消息：第一个 SHA 是主 ID，`covers` 包含全部成功 SHA，正文和原文链接逐条连接，作者和时间取最后一条 commit。标题固定为旧版的 `Github仓库{repo}产生了新的提交`，commit 正文按 Markdown 原文转义。
-
-## 开发验证
-
-```sh
-uv run --locked pytest -q
-uv run --locked ruff check
-uv run --locked ruff format --check
-```
+Tests use the SDK's fake host and mocked HTTP responses. CI also runs the [conformance checker](https://github.com/Pushikoo/Pushikoo/blob/main/protocol/README.md#conformance-checker) against the image. A `vX.Y.Z` tag publishes the image and creates a GitHub release.

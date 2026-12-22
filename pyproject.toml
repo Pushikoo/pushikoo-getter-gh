@@ -10,7 +10,7 @@ classifiers = [
   "Operating System :: OS Independent",
 ]
 dependencies = [
-  "pushikoo-sdk[server]>=0.3,<0.4",
+  "pushikoo-sdk[server]>=0.4,<0.5",
   "pydantic>=2.11,<3",
 ]
 description = "GitHub commit getter plugin for Pushikoo HTTP protocol."
