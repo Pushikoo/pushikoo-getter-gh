@@ -59,20 +59,26 @@ class GithubGetter(Getter):
         commit = data.get("commit", {})
         if not isinstance(commit, dict):
             raise PluginError(
-                "upstream_invalid_response", "GitHub commit metadata is malformed"
+                "upstream_invalid_response",
+                "GitHub commit metadata is malformed",
+                retryable=True,
             )
         committer = commit.get("committer", {})
         author_data = commit.get("author", {})
         if not isinstance(committer, dict) or not isinstance(author_data, dict):
             raise PluginError(
-                "upstream_invalid_response", "GitHub commit metadata is malformed"
+                "upstream_invalid_response",
+                "GitHub commit metadata is malformed",
+                retryable=True,
             )
 
         timestamp = committer.get("date", "")
         if timestamp:
             if not isinstance(timestamp, str):
                 raise PluginError(
-                    "upstream_invalid_response", "GitHub commit timestamp is invalid"
+                    "upstream_invalid_response",
+                    "GitHub commit timestamp is invalid",
+                    retryable=True,
                 )
             try:
                 ts = datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%SZ").replace(
@@ -80,7 +86,9 @@ class GithubGetter(Getter):
                 )
             except ValueError:
                 raise PluginError(
-                    "upstream_invalid_response", "GitHub commit timestamp is invalid"
+                    "upstream_invalid_response",
+                    "GitHub commit timestamp is invalid",
+                    retryable=True,
                 ) from None
         else:
             ts = datetime.fromtimestamp(0, UTC)
@@ -89,7 +97,9 @@ class GithubGetter(Getter):
         message = commit.get("message", "")
         if not isinstance(author, str) or not isinstance(message, str):
             raise PluginError(
-                "upstream_invalid_response", "GitHub commit metadata is malformed"
+                "upstream_invalid_response",
+                "GitHub commit metadata is malformed",
+                retryable=True,
             )
         return ts, author, message
 

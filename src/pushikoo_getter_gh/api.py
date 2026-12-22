@@ -85,7 +85,9 @@ class GitHubAPIClient:
             return response.json()
         except ValueError:
             raise PluginError(
-                "upstream_invalid_response", "GitHub API returned invalid JSON"
+                "upstream_invalid_response",
+                "GitHub API returned invalid JSON",
+                retryable=True,
             ) from None
 
     async def get_commits(self, repo: str, *, per_page: int = 30) -> list[dict]:
@@ -98,6 +100,7 @@ class GitHubAPIClient:
             raise PluginError(
                 "upstream_invalid_response",
                 "GitHub API returned an invalid commit list",
+                retryable=True,
             )
         return data
 
@@ -107,6 +110,8 @@ class GitHubAPIClient:
         )
         if not isinstance(data, dict):
             raise PluginError(
-                "upstream_invalid_response", "GitHub API returned an invalid commit"
+                "upstream_invalid_response",
+                "GitHub API returned an invalid commit",
+                retryable=True,
             )
         return data

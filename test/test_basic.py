@@ -369,3 +369,41 @@ def test_old_configuration_shapes_and_write_only_schema():
 def test_api_timeout_has_separate_connect_and_read_budgets():
     assert GitHubAPIClient.TIMEOUT.connect == 5
     assert GitHubAPIClient.TIMEOUT.read == 20
+
+
+@pytest.mark.asyncio
+async def test_invalid_upstream_response_retryable_and_not_found_permanent():
+    async def respond(request):
+        if request.url.path.endswith("/commits/bad"):
+            return httpx.Response(200, text="not json")
+        return httpx.Response(404, json={"message": "Not Found"})
+
+    api = GitHubAPIClient(transport=httpx.MockTransport(respond))
+    with pytest.raises(PluginError) as caught:
+        await api.get_commit("owner/repo", "bad")
+    assert caught.value.error.code == "upstream_invalid_response"
+    assert caught.value.error.retryable is True
+
+    with pytest.raises(PluginError) as caught:
+        await api.get_commit("owner/repo", SHA)
+    assert caught.value.error.code == "not_found"
+    assert caught.value.error.retryable is False
+
+    async def malformed(request):
+        return httpx.Response(200, json={"sha": SHA, "commit": "bad"})
+
+    api = GitHubAPIClient(transport=httpx.MockTransport(malformed))
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setattr(GithubGetter, "_api", lambda self, ctx: api)
+    try:
+        async with plugin_client(GithubGetter()) as test:
+            response = await test.call(
+                "/getter/fetch",
+                context={"instance_config": {"repo": "owner/repo"}},
+                ids=[SHA],
+            )
+    finally:
+        monkeypatch.undo()
+    item = response.json()["results"][0]
+    assert item["error"]["code"] == "upstream_invalid_response"
+    assert item["error"]["retryable"] is True
