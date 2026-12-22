@@ -27,8 +27,8 @@ DATA = {
         "en": {
             "title": "Repository",
             "description": "GitHub repository to monitor in `owner/repo` form (for "
-            "example `owner/example`); empty values cannot fetch "
-            "commits.",
+            "example `owner/example`). Required; nothing can be "
+            "fetched without it.",
         },
         "ja": {
             "title": "リポジトリ",
