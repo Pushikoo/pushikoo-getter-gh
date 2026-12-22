@@ -105,9 +105,7 @@ class GithubGetter(Getter):
             title=f"Github仓库{repo}产生了新的提交",
             author=Author(name=author_name),
             urls=[f"https://github.com/{repo}/commit/{sha}" for sha in shas],
-            body=escape("\n".join(detail[2] for _sha, detail in commits)).replace(
-                "\n", "\\\n"
-            ),
+            body=escape("\n".join(detail[2] for _sha, detail in commits)),
         )
 
     async def fetch(self, ctx: Context, ids: list[str]) -> list[FetchItem]:

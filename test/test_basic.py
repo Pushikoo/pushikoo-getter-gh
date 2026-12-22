@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx
 import pytest
 from pushikoo_sdk import Message, PluginError
-from pushikoo_sdk.markdown import Image, Text, format_message, split_images
+from pushikoo_sdk.markdown import Image, Text, escape, format_message, split_images
 from pushikoo_sdk.testing import plugin_client
 
 from pushikoo_getter_gh.api import GitHubAPIClient
@@ -83,7 +83,7 @@ async def test_cold_fetch_list_message_and_context(monkeypatch):
         message = result["message"]
         assert message["source_id"] == SHA
         assert message["title"] == "Github仓库owner/repo产生了新的提交"
-        assert message["body"] == (r"Fix \*literal\* text" + "\\\n\\\n" + r"Refs \#12")
+        assert message["body"] == escape("Fix *literal* text\n\nRefs #12")
         assert message["urls"] == [f"https://github.com/owner/repo/commit/{SHA}"]
         assert message["author"] == {"id": None, "name": "Ada Lovelace"}
         assert message["ts"] == "2026-12-20T10:31:00Z"
@@ -143,7 +143,7 @@ async def test_fetch_aggregates_in_input_order_and_uses_last_metadata(monkeypatc
     assert result["covers"] == [first, second]
     message = result["message"]
     assert message["source_id"] == first
-    assert message["body"] == (r"First \#message" + "\\\n" + r"Second \*message\*")
+    assert message["body"] == escape("First #message\nSecond *message*")
     assert message["author"] == {"id": None, "name": "Last Author"}
     assert message["ts"] == "2026-12-20T10:31:00Z"
     assert message["urls"] == [
