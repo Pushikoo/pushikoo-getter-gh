@@ -5,7 +5,7 @@ from pathlib import Path
 import httpx
 import pytest
 from pushikoo_sdk import Message, PluginError
-from pushikoo_sdk.markdown import Image, Text, escape, format_message, split_images
+from pushikoo_sdk.markdown import Image, Text, escape, split_images, to_text
 from pushikoo_sdk.testing import plugin_client
 
 from pushikoo_getter_gh.api import GitHubAPIClient
@@ -311,14 +311,15 @@ async def test_legacy_golden_messages(case, monkeypatch):
     assert payload["details"] == []
     assert payload["urls"] == legacy["urls"]
 
-    message = Message.model_validate(payload)
-    body_only = format_message(message, header=lambda _message: "", footer=lambda _: "")
-    parts = split_images(body_only)
+    parts = split_images(Message.model_validate(payload).body)
     assert all(isinstance(part, Text) for part in parts)
     assert not any(isinstance(part, Image) for part in parts)
-    assert (
-        "".join(part.text for part in parts if isinstance(part, Text)) == legacy["body"]
-    )
+    # Markdown keeps every line but drops line-end whitespace and blank-line runs.
+    text = "".join(part.text for part in parts if isinstance(part, Text))
+    assert text == to_text(escape(legacy["body"]))
+    assert [line for line in text.splitlines() if line] == [
+        line.strip(" \t") for line in legacy["body"].splitlines() if line.strip(" \t")
+    ]
 
 
 @pytest.mark.asyncio
